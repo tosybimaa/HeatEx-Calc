@@ -236,7 +236,13 @@ body.ready .side { opacity: 1; transform: none; transition: all .6s ease; }
 .tm li::before { content: counter(tm); font-family: var(--font-display); font-size: 15px; color: var(--teal); }
 .tm b { font-weight: 600; color: var(--ink); }
 .tm span { font-size: 12px; color: var(--slate); letter-spacing: .06em; font-variant-numeric: tabular-nums; }
-.clock { flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; letter-spacing: .14em; font-weight: 500; color: var(--slate); font-variant-numeric: tabular-nums; }
+.clock {
+  flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px;
+  padding: 10px 20px; min-width: 150px;
+}
+.clock #clkDate { font-size: 12px; font-weight: 500; letter-spacing: .16em; color: var(--teal); }
+.clock #clkTime { font-family: var(--font-display); font-size: 34px; line-height: .9; color: var(--ink); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.presets { align-self: start; }
 
 /* ---------- views ---------- */
 .view { display: none; }
@@ -249,11 +255,11 @@ body.ready .side { opacity: 1; transform: none; transition: all .6s ease; }
    ========================================================== */
 .calc {
   grid-template-columns: minmax(0, 1fr) 390px;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto auto 1fr;
   grid-template-areas:
     "stage   panel"
     "results panel"
-    "presets presets";
+    "presets panel";
   gap: var(--gap);
   align-items: start;
 }
@@ -375,11 +381,6 @@ body.ready .side { opacity: 1; transform: none; transition: all .6s ease; }
 /* ---------- input panel ---------- */
 .panel {
   padding: 20px 20px 18px;
-  position: sticky; top: 18px;
-  max-height: calc(100vh - 36px);
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--mint) transparent;
 }
 .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .panel-actions { display: flex; gap: 6px; }
@@ -604,7 +605,6 @@ body.ready .side { opacity: 1; transform: none; transition: all .6s ease; }
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "stage" "results" "panel" "presets";
   }
-  .panel { position: static; max-height: none; overflow: visible; }
   .fld { grid-template-columns: 1fr 170px; }
 }
 
