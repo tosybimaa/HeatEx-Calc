@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>U-Value Calc — Kalkulator Heat Exchanger</title>
+<title>Heat Exchanger Calc — Kalkulator Nilai U</title>
 <meta name="description" content="Kalkulator nilai U (koefisien perpindahan panas menyeluruh) heat exchanger counter-flow & parallel-flow dengan metode LMTD.">
 <meta name="theme-color" content="#161D2B">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%232F4D63'/%3E%3Cpath d='M20 32h24M32 20v24' stroke='%23D3EBE4' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -13,7 +13,7 @@
 <link href="https://api.fontshare.com/v2/css?f[]=clash-grotesk@400,500,600,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 
@@ -26,7 +26,7 @@
       <span class="t3"><b>×</b></span>
       <span class="t4"><b>:</b></span>
     </div>
-    <div class="ld-word">U-VALUE <em>CALC</em></div>
+    <div class="ld-word">HEAT EXCHANGER <em>CALC</em></div>
     <div class="ld-bar"><i id="ldBar"></i></div>
     <div class="ld-meta"><span id="ldText">MENYIAPKAN FLUIDA</span> · <span id="ldPct">0</span>%</div>
   </div>
@@ -36,7 +36,7 @@
 
   <!-- ============ SIDEBAR / BOTTOM NAV ============ -->
   <aside class="side">
-    <div class="brand-dot" title="U-Value Calc">
+    <div class="brand-dot" title="Heat Exchanger Calc">
       <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
     </div>
     <nav class="nav" aria-label="Navigasi utama">
@@ -60,8 +60,8 @@
   <main class="main">
     <header class="top reveal">
       <div class="logo">
-        <h1>U-VALUE <span>CALC</span></h1>
-        <p class="tagline">Heat · Exchanger · LMTD · Calculator</p>
+        <h1>HEAT EXCHANGER <span>CALC</span></h1>
+        <p class="tagline">U-Value · Metode LMTD · Calculator</p>
       </div>
       <div class="top-right">
         <div class="chip-card team-chip">
@@ -141,8 +141,9 @@
 
       <!-- Results -->
       <div class="results reveal">
+        <div class="alert" id="alert" hidden></div>
         <div class="res">
-          <p class="label">Laju perpindahan panas</p>
+          <p class="label">Laju perpindahan panas Q̇</p>
           <div class="big"><span id="rQ">—</span><small>W</small></div>
           <p class="sub" id="rQk"></p>
         </div>
@@ -154,10 +155,17 @@
         <div class="res loud">
           <p class="label">Nilai U</p>
           <div class="big"><span id="rU">—</span><small>W/m²·K</small></div>
-          <p class="sub"><span class="tx" data-tex="U = \dfrac{Q}{A\,\Delta T_{lm}}"></span></p>
+          <p class="sub"><span class="tx" data-tex="U = \dfrac{\dot Q}{A_s\,\Delta T_{\mathrm{lm}}}"></span></p>
         </div>
-        <div class="alert" id="alert" hidden></div>
-        <div class="details card" id="details"></div>
+        <div class="details" id="details"></div>
+        <div class="actions">
+          <button type="button" class="act primary" id="btnSave">
+            <svg viewBox="0 0 24 24"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="8.5"/></svg>Simpan ke riwayat</button>
+          <button type="button" class="act" id="btnPdf">
+            <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Unduh PDF</span></button>
+          <button type="button" class="act ghosty" id="btnPrint">
+            <svg viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><rect x="7" y="14" width="10" height="6" rx="1"/></svg>Cetak</button>
+        </div>
       </div>
 
       <!-- Input panel -->
@@ -195,9 +203,9 @@
 
         <fieldset class="grp">
           <legend><span class="dot geo"></span>Penukar kalor</legend>
-          <label class="fld"><span>Luas kontak efektif A</span><div class="in"><input type="number" step="any" id="area" inputmode="decimal"><em>m²</em></div></label>
+          <label class="fld"><span>Luas kontak efektif A<sub>s</sub></span><div class="in"><input type="number" step="any" id="area" inputmode="decimal"><em>m²</em></div></label>
         </fieldset>
-        <p class="note">Asumsi: steady state, tanpa kehilangan kalor ke lingkungan, sifat fluida konstan. Q<sub>panas</sub> = Q<sub>dingin</sub>.</p>
+        <p class="note">Asumsi: steady state, tanpa kehilangan kalor ke lingkungan, sifat fluida konstan. Q̇<sub>panas</sub> = Q̇<sub>dingin</sub>.</p>
       </form>
 
       <!-- Presets carousel -->
@@ -210,6 +218,15 @@
           </div>
         </div>
         <div class="track" id="track"></div>
+      </div>
+
+      <!-- History -->
+      <div class="history card reveal">
+        <div class="presets-head">
+          <p class="label">Riwayat perhitungan</p>
+          <button type="button" class="ghost" id="btnHistClear">Hapus riwayat</button>
+        </div>
+        <ol class="hist" id="hist"></ol>
       </div>
     </section>
 
@@ -225,20 +242,23 @@
     <section class="view editorial" id="view-algo">
       <p class="label">Cara kerja kalkulator</p>
       <h2 class="display">ALGORITMA<br><span class="echo">METODE LMTD</span></h2>
-      <p class="lead">Kalkulator memakai neraca energi untuk mendapatkan Q dan T<sub>h,out</sub>, lalu LMTD untuk menghitung nilai U. Semua dihitung ulang setiap kali input berubah.</p>
+      <p class="lead">Kalkulator mengikuti langkah analisis penukar kalor dengan metode LMTD pada <b>Materi 12 "Penukar Kalor" (Tri Ayodha)</b>: kesetimbangan energi untuk mendapatkan Q̇ dan T<sub>h,out</sub>, lalu LMTD, lalu nilai U dari Q̇ = U·A<sub>s</sub>·ΔT<sub>lm</sub>. Semua dihitung ulang setiap kali input berubah.</p>
 
       <ol class="algo">
-        <li><b>Baca input</b><p>Tipe aliran, ρ dan c<sub>p</sub> kedua fluida, V̇ (L/min), T<sub>c,in</sub>, T<sub>c,out</sub>, T<sub>h,in</sub>, A.</p></li>
+        <li><b>Baca input &amp; pilih tipe penukar kalor</b><p>Counter-flow atau parallel-flow, ρ dan c<sub>p</sub> kedua fluida, V̇ (L/min), T<sub>c,in</sub>, T<sub>c,out</sub>, T<sub>h,in</sub>, A<sub>s</sub>.</p>
+          <p class="src">Sumber: slide 19 — "Pilih tipe penukar kalor yang sesuai"; slide 3 &amp; 16 — double pipe parallel / counter flow</p></li>
         <li><b>Validasi</b>
-          <div class="tx d" data-tex="\rho,\ c_p,\ \dot V,\ A > 0 \qquad \Tco > \Tci \qquad \Thi > \Tci"></div></li>
+          <div class="tx d" data-tex="\rho,\ c_p,\ \dot V,\ A_s > 0 \qquad \Tco > \Tci \qquad \Thi > \Tci"></div></li>
         <li><b>Konversi satuan</b>
           <div class="tx d" data-tex="\dot V\,[\mathrm{m^3/s}] = \frac{\dot V\,[\mathrm{L/min}]}{60\,000} \qquad c_p\,[\mathrm{J/kg\cdot K}] = c_p\,[\mathrm{kJ/kg\cdot K}] \times 1000"></div></li>
-        <li><b>Laju massa &amp; kapasitas kalor</b>
-          <div class="tx d" data-tex="\dot m = \rho\,\dot V \qquad C = \dot m\,c_p"></div></li>
-        <li><b>Laju perpindahan panas</b>
-          <div class="tx d" data-tex="Q = \dot m_c\,c_{p,c}\,(\Tco - \Tci) = C_c\,(\Tco - \Tci)"></div></li>
-        <li><b>Temperatur keluar fluida panas</b>
-          <div class="tx d" data-tex="Q = C_h(\Thi - \Tho) \;\Rightarrow\; \Tho = \Thi - \frac{Q}{C_h}"></div></li>
+        <li><b>Laju aliran massa</b>
+          <div class="tx d" data-tex="\dot m = \rho\,\dot V"></div></li>
+        <li><b>Kesetimbangan energi → laju perpindahan panas</b>
+          <div class="tx d" data-tex="\dot Q = \dot m_c\,c_{p,c}\,(\Tco - \Tci)"></div>
+          <p class="src">Sumber: slide 19 — "Tentukan temperatur masukan dan keluaran dengan menggunakan kesetimbangan energi"</p></li>
+        <li><b>Kesetimbangan energi → temperatur keluar fluida panas</b>
+          <div class="tx d" data-tex="\dot Q = \dot m_h\,c_{p,h}\,(\Thi - \Tho) \;\Rightarrow\; \Tho = \Thi - \frac{\dot Q}{\dot m_h\,c_{p,h}}"></div>
+          <p class="src">Sumber: slide 19 (kalor dilepas fluida panas = kalor diterima fluida dingin)</p></li>
         <li><b>Beda temperatur ujung</b>
           <table class="tbl">
             <tr><th></th><th>Counter-flow</th><th>Parallel-flow</th></tr>
@@ -246,24 +266,38 @@
             <tr><td><span class="tx" data-tex="\Delta T_2"></span></td><td><span class="tx" data-tex="\Tho - \Tci"></span></td><td><span class="tx" data-tex="\Tho - \Tco"></span></td></tr>
           </table>
           <p>Jika ΔT₁ ≤ 0 atau ΔT₂ ≤ 0, kondisi tidak mungkin secara fisik (terjadi temperature cross), jadi perhitungan dihentikan.</p>
+          <p class="src">Sumber: slide 16 — gambar (a) Parallel-flow dan (b) Counter-flow heat exchangers</p>
         </li>
-        <li><b>LMTD</b>
-          <div class="tx d" data-tex="\Delta T_{lm} = \frac{\Delta T_1 - \Delta T_2}{\ln\left(\dfrac{\Delta T_1}{\Delta T_2}\right)} \qquad \left(\Delta T_1 = \Delta T_2 \Rightarrow \Delta T_{lm} = \Delta T_1\right)"></div></li>
-        <li><b>Nilai U</b>
-          <div class="tx d" data-tex="Q = U A\,\Delta T_{lm} \;\Rightarrow\; U = \frac{Q}{A\,\Delta T_{lm}} \quad [\mathrm{W/m^2\cdot K}]"></div></li>
-        <li><b>Output tambahan</b>
-          <div class="tx d" data-tex="C_{min} = \min(C_h, C_c) \qquad Q_{max} = C_{min}(\Thi - \Tci)"></div>
-          <div class="tx d" data-tex="\varepsilon = \frac{Q}{Q_{max}} \qquad \mathrm{NTU} = \frac{UA}{C_{min}}"></div></li>
+        <li><b>Hitung log mean temperature difference</b>
+          <div class="tx d" data-tex="\Delta T_{\mathrm{lm}} = \frac{\Delta T_1 - \Delta T_2}{\ln(\Delta T_1/\Delta T_2)}"></div>
+          <p>Jika ΔT₁ = ΔT₂, rumus menjadi 0/0, sehingga dipakai nilai limitnya: ΔT<sub>lm</sub> = ΔT₁.</p>
+          <p class="src">Sumber: slide 16</p></li>
+        <li><b>Tentukan koefisien perpindahan kalor keseluruhan (U-value)</b>
+          <div class="tx d" data-tex="\dot Q = U A_s\,\Delta T_{\mathrm{lm}} \;\Rightarrow\; U = \frac{\dot Q}{A_s\,\Delta T_{\mathrm{lm}}} \quad [\mathrm{W/m^2\cdot K}]"></div>
+          <p class="src">Sumber: slide 16 (persamaan dibalik), sesuai contoh soal slide 20 "tentukan nilai koefisien perpindahan kalor keseluruhan (U-Value)"</p></li>
       </ol>
+      <div class="note-ref">
+        <p class="nr-t">Asumsi &amp; referensi</p>
+        <ul>
+          <li>Kondisi steady state, tidak ada kalor yang hilang ke lingkungan, dan c<sub>p</sub> konstan.</li>
+          <li>Kalor yang dilepas fluida panas = kalor yang diterima fluida dingin (Q̇<sub>panas</sub> = Q̇<sub>dingin</sub>).</li>
+          <li>Verifikasi: preset <b>"Contoh materi (slide 20)"</b> menghasilkan T<sub>h,out</sub> ≈ 125 °C, sama dengan gambar di slide 20.</li>
+        </ul>
+        <p class="nr-ref"><b>Referensi:</b> Slide materi Perpindahan Panas — Heat Exchanger (Materi 12 "Penukar Kalor", Tri Ayodha), slide 16, 19, dan 20.</p>
+      </div>
     </section>
 
     <footer class="foot reveal">
       <span>Perpindahan Panas · Tugas Besar</span>
-      <span>U-Value Calc · Metode LMTD</span>
+      <span>Heat Exchanger Calc · Metode LMTD</span>
     </footer>
   </main>
 </div>
 
-<script src="app.js?v=5"></script>
+<!-- laporan untuk dicetak (hanya tampil saat print) -->
+<div id="report" class="report" aria-hidden="true"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js?v=11"></script>
 </body>
 </html>

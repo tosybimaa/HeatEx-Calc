@@ -1,5 +1,5 @@
 /* ==========================================================
-   U-VALUE CALC — Kalkulator nilai U Heat Exchanger (metode LMTD)
+   HEAT EXCHANGER CALC — Kalkulator nilai U Heat Exchanger (metode LMTD)
    ========================================================== */
 
 /* ---------- 1. DATA KELOMPOK (EDIT DI SINI) ---------- */
@@ -11,6 +11,11 @@ const TEAM = [
 
 /* ---------- 2. CONTOH KASUS ---------- */
 const PRESETS = [
+  // Contoh Materi 12, slide 17 & 20: air dingin 20→80 °C, 1.2 kg/s, cp 4.18 kJ/kgK;
+  // air geotermal 160 °C, 2 kg/s, cp 4.31 kJ/kgK; D = 1.5 cm, L = 60 m → As = πDL = 2.8274 m².
+  // ρ diambil 1000 kg/m³ sehingga 1.2 kg/s = 72 L/min dan 2 kg/s = 120 L/min.
+  { t: 'Contoh materi (slide 20)', mode: 'counter',
+    v: { rhoH: 1000, cpH: 4.31, vH: 120, thIn: 160, rhoC: 1000, cpC: 4.18, vC: 72, tcIn: 20, tcOut: 80, area: 2.8274 } },
   { t: 'Air → Air', mode: 'counter',
     v: { rhoH: 983, cpH: 4.18, vH: 10, thIn: 70, rhoC: 998, cpC: 4.18, vC: 8, tcIn: 25, tcOut: 45, area: 0.5 } },
   { t: 'Air → Air', mode: 'parallel',
@@ -75,21 +80,20 @@ function compute(p, mode) {
   if (p.tcOut <= p.tcIn) return { ok: false, bad: ['tcOut'], errs: ['T<sub>c,out</sub> harus lebih besar dari T<sub>c,in</sub> karena fluida dingin menerima kalor.'] };
   if (p.thIn <= p.tcIn) return { ok: false, bad: ['thIn'], errs: ['T<sub>h,in</sub> harus lebih besar dari T<sub>c,in</sub>.'] };
 
+  // Referensi: Materi 12 "Penukar Kalor" (Tri Ayodha), slide 16 & 19 — metode LMTD
   // (a) konversi satuan
   const VH = p.vH / 60000;            // L/min → m³/s
   const VC = p.vC / 60000;
   const cpH = p.cpH * 1000;           // kJ/kg·K → J/kg·K
   const cpC = p.cpC * 1000;
-  // (b) laju massa & kapasitas kalor
+  // (b) laju aliran massa  ṁ = ρ·V̇
   const mH = p.rhoH * VH;             // kg/s
   const mC = p.rhoC * VC;
-  const CH = mH * cpH;                // W/K
-  const CC = mC * cpC;
-  // (c) laju perpindahan panas dari fluida dingin
-  const Q = CC * (p.tcOut - p.tcIn);  // W
-  // (d) temperatur keluar fluida panas dari neraca energi
-  const thOut = p.thIn - Q / CH;
-  // (e) beda temperatur di kedua ujung
+  // (c) kesetimbangan energi fluida dingin  Q̇ = ṁc·cp,c·(Tc,out − Tc,in)
+  const Q = mC * cpC * (p.tcOut - p.tcIn);  // W
+  // (d) kesetimbangan energi fluida panas  Q̇ = ṁh·cp,h·(Th,in − Th,out)
+  const thOut = p.thIn - Q / (mH * cpH);
+  // (e) beda temperatur di kedua ujung (slide 16)
   let dT1, dT2;
   if (mode === 'counter') {
     dT1 = p.thIn - p.tcOut;
@@ -98,24 +102,19 @@ function compute(p, mode) {
     dT1 = p.thIn - p.tcIn;
     dT2 = thOut - p.tcOut;
   }
-  const base = { VH, VC, cpHJ: cpH, cpCJ: cpC, mH, mC, CH, CC, Q, thOut, dT1, dT2 };
+  const base = { VH, VC, cpHJ: cpH, cpCJ: cpC, mH, mC, Q, thOut, dT1, dT2 };
   if (dT1 <= 0 || dT2 <= 0) {
     const msg = mode === 'parallel'
       ? `Tidak mungkin pada parallel-flow: T<sub>h,out</sub> = ${fmt(thOut)} °C harus lebih besar dari T<sub>c,out</sub> = ${fmt(p.tcOut)} °C. Coba perbesar laju alir panas atau pakai counter-flow.`
       : `Terjadi temperature cross (ΔT₁ = ${fmt(dT1)} °C, ΔT₂ = ${fmt(dT2)} °C). T<sub>h,out</sub> = ${fmt(thOut)} °C tidak memungkinkan. Periksa input.`;
     return { ok: false, partial: base, errs: [msg] };
   }
-  // (f) LMTD
+  // (f) LMTD  ΔTlm = (ΔT1 − ΔT2) / ln(ΔT1/ΔT2)  (slide 16)
   const same = Math.abs(dT1 - dT2) < 1e-9;
   const lmtd = same ? dT1 : (dT1 - dT2) / Math.log(dT1 / dT2);
-  // (g) nilai U
+  // (g) nilai U dari  Q̇ = U·As·ΔTlm  →  U = Q̇ / (As·ΔTlm)  (slide 16)
   const U = Q / (p.area * lmtd);
-  // (h) output tambahan
-  const Cmin = Math.min(CH, CC), Cmax = Math.max(CH, CC);
-  const Qmax = Cmin * (p.thIn - p.tcIn);
-  const eff = Q / Qmax;
-  const NTU = (U * p.area) / Cmin;
-  return { ok: true, ...base, same, lmtd, U, Cmin, Cmax, Qmax, eff, NTU };
+  return { ok: true, ...base, same, lmtd, U };
 }
 
 /* ==========================================================
@@ -135,8 +134,20 @@ function update() {
   const r = compute(p, mode);
   last = { p, r, mode };
 
-  // tandai input bermasalah
-  FIELDS.forEach((k) => $(k).parentElement.classList.toggle('bad', !!(r.bad && r.bad.includes(k))));
+  // tandai input bermasalah + petunjuk di bawah input
+  const POS = ['rhoH', 'cpH', 'vH', 'rhoC', 'cpC', 'vC', 'area'];
+  FIELDS.forEach((k) => {
+    const bad = !!(r.bad && r.bad.includes(k));
+    $(k).parentElement.classList.toggle('bad', bad);
+    let msg = '', warn = false;
+    if (bad) msg = POS.includes(k) ? 'Nilai harus > 0' : 'Harus lebih besar dari T<sub>c,in</sub>';
+    else if ((k === 'cpH' || k === 'cpC') && p[k] > 100) {
+      msg = `Satuan kJ/kg·K. Maksudnya ${+(p[k] / 1000).toPrecision(4)}?`; warn = true;
+    }
+    const hint = $('h-' + k);
+    hint.innerHTML = msg;
+    hint.className = 'hint' + (msg ? ' on' : '') + (warn ? ' warn' : '');
+  });
 
   // hasil utama
   const alert = $('alert');
@@ -146,14 +157,14 @@ function update() {
     $('rQ').textContent = fmt(r.Q, 2);
     $('rL').textContent = fmt(r.lmtd, 3);
     $('rU').textContent = fmt(r.U, 2);
-    $('rQk').innerHTML = K(`Q = C_c(\\Tco - \\Tci) = ${(r.Q / 1000).toFixed(3)}\\ \\mathrm{kW}`);
-    $('rLk').innerHTML = K(`\\Delta T_1 = ${r.dT1.toFixed(2)},\\ \\Delta T_2 = ${r.dT2.toFixed(2)}`);
+    $('rQk').innerHTML = K(`\\dot Q = ${(r.Q / 1000).toFixed(3)}\\ \\mathrm{kW}`);
+    $('rLk').innerHTML = K('\\Delta T_{\\mathrm{lm}} = \\dfrac{\\Delta T_1 - \\Delta T_2}{\\ln(\\Delta T_1/\\Delta T_2)}');
   } else {
     alert.hidden = false;
     alert.innerHTML = r.errs.join('<br>');
     ['rQ', 'rL', 'rU'].forEach((id) => ($(id).textContent = '—'));
-    $('rQk').innerHTML = K('Q = \\dot m_c\\,c_{p,c}\\,(\\Tco - \\Tci)');
-    $('rLk').innerHTML = K('\\Delta T_{lm} = \\dfrac{\\Delta T_1 - \\Delta T_2}{\\ln(\\Delta T_1/\\Delta T_2)}');
+    $('rQk').innerHTML = K('\\dot Q = \\dot m_c\\,c_{p,c}\\,(\\Tco - \\Tci)');
+    $('rLk').innerHTML = K('\\Delta T_{\\mathrm{lm}} = \\dfrac{\\Delta T_1 - \\Delta T_2}{\\ln(\\Delta T_1/\\Delta T_2)}');
   }
 
   renderDetails(r);
@@ -164,20 +175,20 @@ function update() {
 }
 
 function renderDetails(r) {
-  const d = r.ok ? r : r.partial;
-  const kv = (k, v, u) => `<div class="kv"><span>${k}</span><b>${v}<small>${u}</small></b></div>`;
-  if (!d) { $('details').innerHTML = kv('Status', 'Menunggu input', ''); return; }
+  // kotak hasil antara — gaya sama dengan kotak Q̇ & LMTD
+  const d = r.ok ? r : r.partial || {};
+  const v = (x, n) => (isFinite(x) ? fmt(x, n) : '—');
+  const counter = mode === 'counter';
+  const card = (label, val, unit, tex) =>
+    `<div class="res${r.ok ? '' : ' err'}"><p class="label">${label}</p>` +
+    `<div class="big"><span>${val}</span><small>${unit}</small></div>` +
+    `<p class="sub">${K(tex)}</p></div>`;
   $('details').innerHTML = [
-    kv('ṁ<sub>h</sub> laju massa panas', fmt(d.mH, 4), 'kg/s'),
-    kv('ṁ<sub>c</sub> laju massa dingin', fmt(d.mC, 4), 'kg/s'),
-    kv('C<sub>h</sub> = ṁ<sub>h</sub>c<sub>p,h</sub>', fmt(d.CH, 2), 'W/K'),
-    kv('C<sub>c</sub> = ṁ<sub>c</sub>c<sub>p,c</sub>', fmt(d.CC, 2), 'W/K'),
-    kv('T<sub>h,out</sub>', fmt(d.thOut, 2), '°C'),
-    kv('ΔT₁', fmt(d.dT1, 2), '°C'),
-    kv('ΔT₂', fmt(d.dT2, 2), '°C'),
-    kv('Efektivitas ε', r.ok ? fmt(r.eff * 100, 1) : '—', '%'),
-    kv('NTU', r.ok ? fmt(r.NTU, 3) : '—', ''),
-    kv('UA', r.ok ? fmt(r.U * last.p.area, 2) : '—', 'W/K'),
+    card('Temp. keluar fluida panas', v(d.thOut, 2), '°C', '\\Tho = \\Thi - \\dfrac{\\dot Q}{\\dot m_h\\,c_{p,h}}'),
+    card('Laju massa fluida panas', v(d.mH, 4), 'kg/s', '\\dot m_h = \\rho_h\\,\\dot V_h'),
+    card('Laju massa fluida dingin', v(d.mC, 4), 'kg/s', '\\dot m_c = \\rho_c\\,\\dot V_c'),
+    card('Beda temperatur ΔT₁', v(d.dT1, 2), '°C', counter ? '\\Delta T_1 = \\Thi - \\Tco' : '\\Delta T_1 = \\Thi - \\Tci'),
+    card('Beda temperatur ΔT₂', v(d.dT2, 2), '°C', counter ? '\\Delta T_2 = \\Tho - \\Tci' : '\\Delta T_2 = \\Tho - \\Tco'),
   ].join('');
 }
 
@@ -187,7 +198,7 @@ function renderSchematic(p, r) {
   const thOut = r.ok ? r.thOut : r.partial ? r.partial.thOut : NaN;
   $('sThIn').textContent = T(p.thIn);
   $('sThOut').textContent = T(thOut);
-  $('sArea').textContent = 'A = ' + (isFinite(p.area) ? fmt(p.area, 2) + ' m²' : '—');
+  $('sArea').textContent = 'As = ' +(isFinite(p.area) ? fmt(p.area, 2) + ' m²' : '—');
 
   // Parallel: cold masuk di nozzle kiri-bawah, keluar di kanan-atas (searah fluida panas).
   // Counter : cold masuk di nozzle kanan-atas, keluar di kiri-bawah (berlawanan arah).
@@ -285,12 +296,16 @@ function renderSteps(p, r) {
     return;
   }
   const counter = mode === 'counter';
-  // S(judul, [persamaan TeX...], hasil TeX opsional)
-  const S = (title, eqs, res) =>
+  // S(judul, [persamaan TeX...], hasil TeX opsional, sumber opsional)
+  const S = (title, eqs, res, src) =>
     `<li><div><h3>${title}</h3>${eqs.map((e) => `<div class="eq">${K(e, true)}</div>`).join('')}` +
-    (res ? `<div class="eq res-line">${K(res)}</div>` : '') + `</div></li>`;
+    (res ? `<div class="eq res-line">${K(res)}</div>` : '') +
+    (src ? `<p class="src">Sumber: ${src}</p>` : '') + `</div></li>`;
+  const REF = 'Materi 12 Penukar Kalor';
   const u = (s) => `\\ \\mathrm{${s}}`;
-  let h = '';
+  let h = `<li><div><h3>Ringkasan data input</h3>
+    <p class="eq">Tipe aliran: <b>${counter ? 'Counter-flow (berlawanan arah)' : 'Parallel-flow (searah)'}</b></p>
+    ${inputTable(p)}</div></li>`;
   h += S('Konversi laju alir volume ke m³/s', [
     `\\dot V\\,[\\mathrm{m^3/s}] = \\dot V\\,[\\mathrm{L/min}] \\times \\frac{1\\ \\mathrm{m^3}}{1000\\ \\mathrm{L}} \\times \\frac{1\\ \\mathrm{min}}{60\\ \\mathrm{s}} = \\frac{\\dot V}{60\\,000}`,
     `\\dot V_h = \\frac{${N(p.vH)}}{60\\,000} = ${N(d.VH)}${u('m^3/s')}`,
@@ -301,45 +316,40 @@ function renderSteps(p, r) {
     `\\dot m_h = ${N(p.rhoH)} \\times ${N(d.VH)} = ${N(d.mH)}${u('kg/s')}`,
     `\\dot m_c = ${N(p.rhoC)} \\times ${N(d.VC)} = ${N(d.mC)}${u('kg/s')}`,
   ]);
-  h += S('Kapasitas laju kalor', [
-    `C = \\dot m\\,c_p \\qquad \\left(c_p\\,[\\mathrm{J/kg\\cdot K}] = c_p\\,[\\mathrm{kJ/kg\\cdot K}] \\times 1000\\right)`,
-    `C_h = ${N(d.mH)} \\times ${N(d.cpHJ)} = ${N(d.CH)}${u('W/K')}`,
-    `C_c = ${N(d.mC)} \\times ${N(d.cpCJ)} = ${N(d.CC)}${u('W/K')}`,
-  ]);
-  h += S('Laju perpindahan panas (dari fluida dingin)', [
-    `Q = \\dot m_c\\,c_{p,c}\\,(\\Tco - \\Tci)`,
-    `Q = ${N(d.CC)} \\times (${N(p.tcOut)} - ${P(p.tcIn)}) = ${N(d.CC)} \\times ${N(p.tcOut - p.tcIn)}`,
-  ], `Q = ${d.Q.toFixed(2)}${u('W')} = ${(d.Q / 1000).toFixed(4)}${u('kW')}`);
-  h += S('Temperatur keluar fluida panas', [
-    `Q = C_h\\,(\\Thi - \\Tho) \\;\\Rightarrow\\; \\Tho = \\Thi - \\frac{Q}{C_h}`,
-    `\\Tho = ${N(p.thIn)} - \\frac{${N(d.Q)}}{${N(d.CH)}} = ${N(p.thIn)} - ${P(d.Q / d.CH)}`,
-  ], `\\Tho = ${N(d.thOut)}\\degC`);
+  h += S('Laju perpindahan panas (kesetimbangan energi fluida dingin)', [
+    `\\dot Q = \\dot m_c\\,c_{p,c}\\,(\\Tco - \\Tci) \\qquad \\left(c_p\\,[\\mathrm{J/kg\\cdot K}] = c_p\\,[\\mathrm{kJ/kg\\cdot K}] \\times 1000\\right)`,
+    `\\dot Q = ${N(d.mC)} \\times ${N(d.cpCJ)} \\times (${N(p.tcOut)} - ${P(p.tcIn)}) = ${N(d.mC)} \\times ${N(d.cpCJ)} \\times ${N(p.tcOut - p.tcIn)}`,
+  ], `\\dot Q = ${d.Q.toFixed(2)}${u('W')} = ${(d.Q / 1000).toFixed(4)}${u('kW')}`,
+  `${REF}, slide 19 (tentukan temperatur masuk & keluar dengan kesetimbangan energi)`);
+  h += S('Temperatur keluar fluida panas (kesetimbangan energi fluida panas)', [
+    `\\dot Q = \\dot m_h\\,c_{p,h}\\,(\\Thi - \\Tho) \\;\\Rightarrow\\; \\Tho = \\Thi - \\frac{\\dot Q}{\\dot m_h\\,c_{p,h}}`,
+    `\\Tho = ${N(p.thIn)} - \\frac{${N(d.Q)}}{${N(d.mH)} \\times ${N(d.cpHJ)}} = ${N(p.thIn)} - ${P(d.Q / (d.mH * d.cpHJ))}`,
+  ], `\\Tho = ${N(d.thOut)}\\degC`,
+  `${REF}, slide 19 — kalor yang dilepas fluida panas = kalor yang diterima fluida dingin`);
   h += S(`Beda temperatur ujung (${counter ? 'counter-flow' : 'parallel-flow'})`, counter ? [
     `\\Delta T_1 = \\Thi - \\Tco = ${N(p.thIn)} - ${P(p.tcOut)} = ${N(d.dT1)}\\degC`,
     `\\Delta T_2 = \\Tho - \\Tci = ${N(d.thOut)} - ${P(p.tcIn)} = ${N(d.dT2)}\\degC`,
   ] : [
     `\\Delta T_1 = \\Thi - \\Tci = ${N(p.thIn)} - ${P(p.tcIn)} = ${N(d.dT1)}\\degC`,
     `\\Delta T_2 = \\Tho - \\Tco = ${N(d.thOut)} - ${P(p.tcOut)} = ${N(d.dT2)}\\degC`,
-  ]);
+  ], null, `${REF}, slide 16 — gambar (${counter ? 'b) Counter-flow' : 'a) Parallel-flow'} heat exchangers`);
   if (!r.ok) {
     el.innerHTML = h + `<li><div><h3>Perhitungan berhenti</h3><p class="eq bad">${r.errs.join('<br>')}</p></div></li>`;
     return;
   }
   h += S('Log Mean Temperature Difference', r.same ? [
-    `\\Delta T_1 = \\Delta T_2 \\;\\Rightarrow\\; \\Delta T_{lm} = \\lim_{\\Delta T_2 \\to \\Delta T_1} \\frac{\\Delta T_1 - \\Delta T_2}{\\ln(\\Delta T_1/\\Delta T_2)} = \\Delta T_1`,
+    `\\Delta T_1 = \\Delta T_2 \\;\\Rightarrow\\; \\Delta T_{\\mathrm{lm}} = \\Delta T_1 \\quad (\\text{limit rumus LMTD})`,
   ] : [
-    `\\Delta T_{lm} = \\frac{\\Delta T_1 - \\Delta T_2}{\\ln\\left(\\dfrac{\\Delta T_1}{\\Delta T_2}\\right)}`,
-    `\\Delta T_{lm} = \\frac{${N(r.dT1)} - ${P(r.dT2)}}{\\ln\\left(\\dfrac{${N(r.dT1)}}{${N(r.dT2)}}\\right)} = \\frac{${N(r.dT1 - r.dT2)}}{\\ln(${N(r.dT1 / r.dT2)})} = \\frac{${N(r.dT1 - r.dT2)}}{${N(Math.log(r.dT1 / r.dT2))}}`,
-  ], `\\Delta T_{lm} = ${r.lmtd.toFixed(4)}\\degC`);
-  h += S('Koefisien perpindahan panas menyeluruh U', [
-    `Q = U\\,A\\,\\Delta T_{lm} \\;\\Rightarrow\\; U = \\frac{Q}{A\\,\\Delta T_{lm}}`,
+    `\\Delta T_{\\mathrm{lm}} = \\frac{\\Delta T_1 - \\Delta T_2}{\\ln(\\Delta T_1/\\Delta T_2)}`,
+    `\\Delta T_{\\mathrm{lm}} = \\frac{${N(r.dT1)} - ${P(r.dT2)}}{\\ln(${N(r.dT1)}/${N(r.dT2)})} = \\frac{${N(r.dT1 - r.dT2)}}{\\ln(${N(r.dT1 / r.dT2)})} = \\frac{${N(r.dT1 - r.dT2)}}{${N(Math.log(r.dT1 / r.dT2))}}`,
+  ], `\\Delta T_{\\mathrm{lm}} = ${r.lmtd.toFixed(4)}\\degC`, `${REF}, slide 16`);
+  h += S('Koefisien perpindahan kalor keseluruhan (U-value)', [
+    `\\dot Q = U A_s\\,\\Delta T_{\\mathrm{lm}} \\;\\Rightarrow\\; U = \\frac{\\dot Q}{A_s\\,\\Delta T_{\\mathrm{lm}}}`,
     `U = \\frac{${N(r.Q)}}{${N(p.area)} \\times ${N(r.lmtd)}} = \\frac{${N(r.Q)}}{${N(p.area * r.lmtd)}}`,
-  ], `U = ${r.U.toFixed(3)}${u('W/m^2\\cdot K')}`);
-  const Qh = r.CH * (p.thIn - r.thOut);
-  h += S('Pengecekan', [
-    `Q_h = C_h\\,(\\Thi - \\Tho) = ${N(r.CH)} \\times ${N(p.thIn - r.thOut)} = ${N(Qh)}${u('W')} = Q_c \\;\\checkmark`,
-    `C_{min} = ${N(r.Cmin)}${u('W/K')} \\qquad Q_{max} = C_{min}\\,(\\Thi - \\Tci) = ${N(r.Qmax)}${u('W')}`,
-    `\\varepsilon = \\frac{Q}{Q_{max}} = \\frac{${N(r.Q)}}{${N(r.Qmax)}} = ${N(r.eff)} \\qquad \\mathrm{NTU} = \\frac{UA}{C_{min}} = \\frac{${N(r.U * p.area)}}{${N(r.Cmin)}} = ${N(r.NTU)}`,
+  ], `U = ${r.U.toFixed(3)}${u('W/m^2\\cdot K')}`, `${REF}, slide 16 (persamaan dibalik untuk mencari U)`);
+  const Qh = r.mH * r.cpHJ * (p.thIn - r.thOut);
+  h += S('Pengecekan kesetimbangan energi', [
+    `\\dot Q_h = \\dot m_h\\,c_{p,h}\\,(\\Thi - \\Tho) = ${N(r.mH)} \\times ${N(r.cpHJ)} \\times ${N(p.thIn - r.thOut)} = ${N(Qh)}${u('W')} = \\dot Q_c \\;\\checkmark`,
   ]);
   el.innerHTML = h;
 }
@@ -365,7 +375,7 @@ function renderPresets() {
     <button type="button" class="pv" data-i="${i}">
       <span class="no">${String(i + 1).padStart(2, '0')}</span>
       <span class="t">${pr.t}</span>
-      <span class="m">${pr.mode === 'counter' ? 'Counter' : 'Parallel'}-flow · A = ${pr.v.area} m²</span>
+      <span class="m">${pr.mode === 'counter' ? 'Counter' : 'Parallel'}-flow · A<sub>s</sub> = ${pr.v.area} m²</span>
     </button>`).join('');
   $('track').addEventListener('click', (e) => {
     const b = e.target.closest('.pv');
@@ -427,6 +437,228 @@ function renderTeam() {
   $('teamList').innerHTML = TEAM.map((m) => `<li><b>${m.name}</b><span>NIM ${m.nim}</span></li>`).join('');
 }
 
+/* ---------- tabel data input (dipakai di Langkah & laporan) ---------- */
+const INPUT_ROWS = [
+  ['Massa jenis fluida panas', '\\rho_h', 'rhoH', 'kg/m³'],
+  ['Kalor jenis fluida panas', 'c_{p,h}', 'cpH', 'kJ/kg·K'],
+  ['Laju alir fluida panas', '\\dot V_h', 'vH', 'L/min'],
+  ['Temperatur masuk fluida panas', '\\Thi', 'thIn', '°C'],
+  ['Massa jenis fluida dingin', '\\rho_c', 'rhoC', 'kg/m³'],
+  ['Kalor jenis fluida dingin', 'c_{p,c}', 'cpC', 'kJ/kg·K'],
+  ['Laju alir fluida dingin', '\\dot V_c', 'vC', 'L/min'],
+  ['Temperatur masuk fluida dingin', '\\Tci', 'tcIn', '°C'],
+  ['Temperatur keluar fluida dingin', '\\Tco', 'tcOut', '°C'],
+  ['Luas kontak efektif', 'A_s', 'area', 'm²'],
+];
+function inputTable(p) {
+  return `<table class="tbl in-tbl"><tr><th>Parameter</th><th>Simbol</th><th>Nilai</th><th>Satuan</th></tr>` +
+    INPUT_ROWS.map(([n, s, k, un]) => `<tr><td>${n}</td><td>${K(s)}</td><td>${N(p[k])}</td><td>${un}</td></tr>`).join('') +
+    `</table>`;
+}
+
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+/* ==========================================================
+   RIWAYAT PERHITUNGAN (disimpan di browser / localStorage)
+   ========================================================== */
+const HKEY = 'uvalcalc-hist';
+const getHist = () => { try { return JSON.parse(localStorage.getItem(HKEY)) || []; } catch (e) { return []; } };
+const setHist = (h) => { try { localStorage.setItem(HKEY, JSON.stringify(h.slice(0, 30))); } catch (e) {} };
+const modeName = (m) => (m === 'counter' ? 'Counter-flow' : 'Parallel-flow');
+
+function addHistory(silent) {
+  if (!last || !last.r.ok) { toast('Input belum valid, tidak bisa disimpan'); return false; }
+  const h = getHist();
+  const e = { t: Date.now(), mode: last.mode, p: { ...last.p }, Q: last.r.Q, L: last.r.lmtd, U: last.r.U };
+  const top = h[0];
+  if (top && top.mode === e.mode && FIELDS.every((k) => top.p[k] === e.p[k])) {
+    if (!silent) toast('Sudah ada di riwayat');
+    return true;
+  }
+  h.unshift(e);
+  setHist(h);
+  renderHistory();
+  if (!silent) toast('Tersimpan ke riwayat');
+  return true;
+}
+
+function renderHistory() {
+  const h = getHist();
+  $('btnHistClear').hidden = !h.length;
+  if (!h.length) {
+    $('hist').innerHTML = `<li class="empty">Belum ada riwayat. Tekan <b>Simpan ke riwayat</b> untuk menyimpan hasil perhitungan.</li>`;
+    return;
+  }
+  $('hist').innerHTML = h.map((e, i) => {
+    const d = new Date(e.t);
+    const when = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ' · ' +
+      d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
+    return `<li>
+      <span class="hn">#${h.length - i}</span>
+      <div class="hm"><b>${modeName(e.mode)}</b><span>${when}</span></div>
+      <div class="hv">
+        <span><i>Q</i>${fmt(e.Q, 2)} W</span>
+        <span><i>LMTD</i>${fmt(e.L, 3)} °C</span>
+        <span><i>U</i>${fmt(e.U, 2)} W/m²·K</span>
+      </div>
+      <div class="ha">
+        <button type="button" class="ghost" data-load="${i}">Muat</button>
+        <button type="button" class="ghost x" data-del="${i}" aria-label="Hapus entri">×</button>
+      </div>
+    </li>`;
+  }).join('');
+}
+
+function initHistory() {
+  $('hist').addEventListener('click', (ev) => {
+    const h = getHist();
+    const ld = ev.target.closest('[data-load]');
+    const dl = ev.target.closest('[data-del]');
+    if (ld) {
+      const e = h[+ld.dataset.load];
+      FIELDS.forEach((k) => ($(k).value = isFinite(e.p[k]) ? e.p[k] : ''));
+      setMode(e.mode);
+      markPreset();
+      toast('Data riwayat dimuat');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (dl) {
+      h.splice(+dl.dataset.del, 1);
+      setHist(h);
+      renderHistory();
+    }
+  });
+  $('btnHistClear').onclick = () => {
+    if (confirm('Hapus semua riwayat perhitungan?')) { setHist([]); renderHistory(); }
+  };
+  renderHistory();
+}
+
+/* ==========================================================
+   LAPORAN: PDF & CETAK
+   ========================================================== */
+function buildReport() {
+  const { p, r, mode: m } = last;
+  const when = new Date().toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' });
+  // salin SVG dengan id unik supaya marker panah tetap muncul
+  const svg = (id) => $(id).outerHTML
+    .replace(/id="([\w-]+)"/g, 'id="rp-$1"')
+    .replace(/url\(#([\w-]+)\)/g, 'url(#rp-$1)');
+  const box = (l, v, un, loud) => `<div class="rp-box${loud ? ' loud' : ''}"><span>${l}</span><b>${v}</b><small>${un}</small></div>`;
+  const row = (n, s, v, un) => `<tr><td>${n}</td><td>${K(s)}</td><td>${v}</td><td>${un}</td></tr>`;
+  return `
+  <header class="rp-head">
+    <div>
+      <p class="rp-k">Laporan perhitungan</p>
+      <h1>NILAI U <span>HEAT EXCHANGER</span></h1>
+      <p class="rp-sub">Perpindahan Panas · Tugas Besar · Metode LMTD</p>
+    </div>
+    <div class="rp-meta"><span>Dihitung pada</span><b>${when}</b></div>
+  </header>
+
+  <section class="rp-sec">
+    <h2>Anggota kelompok</h2>
+    <table class="tbl"><tr><th>No</th><th>Nama</th><th>NIM</th></tr>
+      ${TEAM.map((t, i) => `<tr><td>${i + 1}</td><td>${t.name}</td><td>${t.nim}</td></tr>`).join('')}
+    </table>
+  </section>
+
+  <section class="rp-sec">
+    <h2>1. Data input</h2>
+    <p>Tipe aliran: <b>${m === 'counter' ? 'Counter-flow (berlawanan arah)' : 'Parallel-flow (searah)'}</b></p>
+    ${inputTable(p)}
+  </section>
+
+  <section class="rp-sec">
+    <h2>2. Hasil utama</h2>
+    <div class="rp-boxes">
+      ${box('Laju perpindahan panas Q̇', fmt(r.Q, 2), 'W')}
+      ${box('LMTD ΔT<sub>lm</sub>', fmt(r.lmtd, 3), '°C')}
+      ${box('Nilai U', fmt(r.U, 2), 'W/m²·K', true)}
+    </div>
+  </section>
+
+  <section class="rp-sec">
+    <h2>3. Parameter antara</h2>
+    <table class="tbl"><tr><th>Besaran</th><th>Simbol</th><th>Nilai</th><th>Satuan</th></tr>
+      ${row('Laju massa fluida panas', '\\dot m_h', N(r.mH), 'kg/s')}
+      ${row('Laju massa fluida dingin', '\\dot m_c', N(r.mC), 'kg/s')}
+      ${row('Temperatur keluar fluida panas', '\\Tho', N(r.thOut), '°C')}
+      ${row('Beda temperatur ujung 1', '\\Delta T_1', N(r.dT1), '°C')}
+      ${row('Beda temperatur ujung 2', '\\Delta T_2', N(r.dT2), '°C')}
+    </table>
+  </section>
+
+  <section class="rp-sec rp-figs">
+    <h2>4. Skema aliran &amp; profil temperatur</h2>
+    <div class="rp-fig">${svg('schem')}</div>
+    <div class="rp-fig">${svg('chart')}</div>
+  </section>
+
+  <section class="rp-sec">
+    <h2>5. Langkah perhitungan</h2>
+    <ol class="steps">${[...$('steps').children].slice(1).map((li) => li.outerHTML).join('')}</ol>
+  </section>
+
+  <footer class="rp-foot">Referensi rumus: Materi 12 "Penukar Kalor" (Tri Ayodha), slide 16 (metode LMTD) &amp; slide 19 (langkah analisis LMTD).<br>Dibuat dengan Heat Exchanger Calc${location.host ? ' · ' + location.host : ''}</footer>`;
+}
+
+function reportReady() {
+  if (!last || !last.r.ok) { toast('Lengkapi input yang valid dulu'); return false; }
+  addHistory(true);
+  return true;
+}
+
+function printReport() {
+  if (!reportReady()) return;
+  $('report').innerHTML = buildReport();
+  window.print();
+}
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    if (window.html2pdf) return res();
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+}
+
+async function downloadPdf() {
+  if (!reportReady()) return;
+  const btn = $('btnPdf'), label = btn.querySelector('span');
+  btn.disabled = true; label.textContent = 'Menyiapkan…';
+  const d = new Date();
+  const stamp = d.toISOString().slice(0, 10) + '_' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
+  const el = document.createElement('div');
+  el.className = 'report pdf';
+  el.innerHTML = buildReport();
+  try {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
+    await html2pdf().set({
+      margin: [10, 10, 12, 10],
+      filename: `Laporan-Nilai-U-${last.mode}-${stamp}.pdf`,
+      image: { type: 'jpeg', quality: 0.95 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['.steps > li', '.rp-boxes', '.rp-fig', 'tr', '.rp-head'] },
+    }).from(el).save();
+    toast('PDF diunduh');
+  } catch (e) {
+    toast('Gagal membuat PDF, membuka dialog cetak');
+    printReport();
+  } finally {
+    btn.disabled = false; label.textContent = 'Unduh PDF';
+  }
+}
+
 /* ==========================================================
    6. LOADER: + − × : → orbit → zoom ke tile ×
    ========================================================== */
@@ -462,6 +694,11 @@ document.addEventListener('DOMContentLoaded', () => {
   renderTeam();
   renderStaticTex();
   renderPresets();
+  FIELDS.forEach((k) => $(k).closest('.fld').insertAdjacentHTML('beforeend', `<small class="hint" id="h-${k}"></small>`));
+  initHistory();
+  $('btnSave').onclick = () => addHistory(false);
+  $('btnPdf').onclick = downloadPdf;
+  $('btnPrint').onclick = printReport;
 
   FIELDS.forEach((k) => $(k).addEventListener('input', () => { update(); markPreset(); }));
   document.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.mode); markPreset(); }));
