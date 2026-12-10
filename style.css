@@ -724,7 +724,23 @@ body.ready .side { opacity: 1; transform: none; transition: all .6s ease; }
   background: #fff; color: var(--ink);
   font-family: var(--font-ui); font-size: 13px; line-height: 1.35;
 }
-.report.pdf { width: 720px; padding: 4px 2px; }
+.report.pdf {
+  position: absolute; left: 0; top: 0; z-index: 150;
+  width: 718px; padding: 0; margin: 0;
+}
+.report .rp-fig img { display: block; width: 100%; height: auto; }
+
+/* overlay saat PDF disiapkan */
+.busy {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: var(--chalk);
+  font-size: 12px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--teal);
+}
+.busy p { margin: 0; }
+.ld-grid.mini { --t: 34px; gap: 6px; animation: ldOrbit 1.9s cubic-bezier(.7,0,.25,1) infinite; }
+.ld-grid.mini span { font-size: 20px; border-radius: 9px; transform: none; animation: none; }
+.ld-grid.mini span b { animation: ldCounter 1.9s cubic-bezier(.7,0,.25,1) infinite; }
 .report .rp-head {
   display: flex; justify-content: space-between; align-items: flex-end; gap: 20px;
   padding-bottom: 14px; margin-bottom: 18px;

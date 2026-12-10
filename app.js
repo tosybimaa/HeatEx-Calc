@@ -544,7 +544,8 @@ function initHistory() {
 /* ==========================================================
    LAPORAN: PDF & CETAK
    ========================================================== */
-function buildReport() {
+function buildReport(figs) {
+  // figs (opsional): { schem, chart } berupa gambar PNG untuk PDF
   const { p, r, mode: m } = last;
   const when = new Date().toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' });
   // salin SVG dengan id unik supaya marker panah tetap muncul
@@ -598,8 +599,8 @@ function buildReport() {
 
   <section class="rp-sec rp-figs">
     <h2>4. Skema aliran &amp; profil temperatur</h2>
-    <div class="rp-fig">${svg('schem')}</div>
-    <div class="rp-fig">${svg('chart')}</div>
+    <div class="rp-fig">${figs ? `<img src="${figs.schem}" alt="Skema aliran">` : svg('schem')}</div>
+    <div class="rp-fig">${figs ? `<img src="${figs.chart}" alt="Profil temperatur">` : svg('chart')}</div>
   </section>
 
   <section class="rp-sec">
@@ -622,43 +623,131 @@ function printReport() {
   window.print();
 }
 
-function loadScript(src) {
+function loadScript(src, globalName) {
   return new Promise((res, rej) => {
-    if (window.html2pdf) return res();
+    if (window[globalName]) return res();
     const s = document.createElement('script');
     s.src = src; s.onload = res; s.onerror = rej;
     document.head.appendChild(s);
   });
 }
 
+// Ubah SVG (skema / grafik) menjadi PNG dengan gaya CSS yang di-inline,
+// karena gaya dari stylesheet tidak ikut terbawa saat SVG dijadikan gambar.
+function svgToPng(svg, scale = 3) {
+  return new Promise((res, rej) => {
+    const clone = svg.cloneNode(true);
+    const props = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin',
+      'font-size', 'font-family', 'font-weight', 'letter-spacing', 'opacity'];
+    const src = svg.querySelectorAll('*'), dst = clone.querySelectorAll('*');
+    src.forEach((el, i) => {
+      const cs = getComputedStyle(el);
+      props.forEach((pr) => dst[i].style.setProperty(pr, cs.getPropertyValue(pr)));
+      dst[i].style.setProperty('animation', 'none');
+    });
+    const vb = svg.viewBox.baseVal;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', vb.width);
+    clone.setAttribute('height', vb.height);
+    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = vb.width * scale; c.height = vb.height * scale;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/png'));
+    };
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+/* PDF dibuat sendiri:
+   1) laporan dirender sekali pada lebar tetap (190 mm = 718 px),
+   2) dijadikan satu gambar dengan html2canvas,
+   3) dipotong per halaman A4 HANYA di antara blok (bagian, baris tabel, langkah),
+      sehingga tidak ada teks / rumus yang terpotong. */
 async function downloadPdf() {
   if (!reportReady()) return;
   const btn = $('btnPdf'), label = btn.querySelector('span');
   btn.disabled = true; label.textContent = 'Menyiapkan…';
-  const d = new Date();
-  const stamp = d.toISOString().slice(0, 10) + '_' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
-  const el = document.createElement('div');
-  el.className = 'report pdf';
-  el.innerHTML = buildReport();
+  const busy = document.createElement('div');
+  busy.className = 'busy';
+  busy.innerHTML = '<div class="ld-grid mini"><span class="t1"><b>+</b></span><span class="t2"><b>−</b></span><span class="t3"><b>×</b></span><span class="t4"><b>:</b></span></div><p>Menyiapkan PDF…</p>';
+  document.body.appendChild(busy);
+  const sy = window.scrollY;
+  const box = document.createElement('div');
   try {
-    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
-    await html2pdf().set({
-      margin: [10, 10, 12, 10],
-      filename: `Laporan-Nilai-U-${last.mode}-${stamp}.pdf`,
-      image: { type: 'jpeg', quality: 0.95 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'], avoid: ['.steps > li', '.rp-boxes', '.rp-fig', 'tr', '.rp-head'] },
-    }).from(el).save();
+    await Promise.all([
+      loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas'),
+      loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf'),
+    ]);
+    const [schem, chart] = await Promise.all([svgToPng($('schem')), svgToPng($('chart'))]);
+
+    box.className = 'report pdf';
+    box.innerHTML = buildReport({ schem, chart });
+    document.body.appendChild(box);
+    window.scrollTo(0, 0);
+    await Promise.all([...box.querySelectorAll('img')].map((im) => im.decode().catch(() => {})));
+    if (document.fonts) await document.fonts.ready;
+
+    // titik potong halaman yang aman (bagian atas tiap blok)
+    const top0 = box.getBoundingClientRect().top;
+    // (tabel kecil tidak dipotong; hanya tabel data input yang panjang boleh terbagi antar-baris)
+    const tops = [...box.querySelectorAll('.rp-sec, .rp-foot, .steps > li:not(:first-child), .in-tbl tr:nth-child(n+4)')]
+      .map((el) => el.getBoundingClientRect().top - top0 - 6)
+      .sort((x, y) => x - y);
+    const total = box.scrollHeight;
+
+    const canvas = await html2canvas(box, { scale: 2, backgroundColor: '#ffffff', useCORS: true, scrollX: 0, scrollY: 0 });
+    const s = canvas.width / box.offsetWidth;   // px kanvas per px CSS
+    const W = 190, M = 10, TOP = 12, CONTENT_H = 270;  // mm
+    const k = W / box.offsetWidth;                // mm per px CSS
+    const maxPx = CONTENT_H / k;
+
+    const pages = [];
+    let start = 0;
+    while (total - start > maxPx) {
+      const ok = tops.filter((t) => t > start + 40 && t <= start + maxPx);
+      const brk = ok.length ? ok[ok.length - 1] : start + maxPx;
+      pages.push([start, brk]);
+      start = brk;
+    }
+    pages.push([start, total]);
+
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    pages.forEach(([a, b], i) => {
+      if (i) pdf.addPage();
+      const c = document.createElement('canvas');
+      c.width = canvas.width;
+      c.height = Math.ceil((b - a) * s);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(canvas, 0, Math.round(a * s), canvas.width, c.height, 0, 0, canvas.width, c.height);
+      pdf.addImage(c.toDataURL('image/jpeg', 0.93), 'JPEG', M, TOP, W, (b - a) * k);
+      pdf.setFontSize(8);
+      pdf.setTextColor(94, 151, 168);
+      pdf.text(`Heat Exchanger Calc  ·  Halaman ${i + 1} / ${pages.length}`, 105, 290, { align: 'center' });
+    });
+
+    const d = new Date();
+    const stamp = d.toISOString().slice(0, 10) + '_' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
+    pdf.save(`Laporan-Nilai-U-${last.mode}-${stamp}.pdf`);
     toast('PDF diunduh');
   } catch (e) {
+    console.error(e);
     toast('Gagal membuat PDF, membuka dialog cetak');
     printReport();
   } finally {
+    box.remove();
+    busy.remove();
+    window.scrollTo(0, sy);
     btn.disabled = false; label.textContent = 'Unduh PDF';
   }
 }
-
 /* ==========================================================
    6. LOADER: + − × : → orbit → zoom ke tile ×
    ========================================================== */
