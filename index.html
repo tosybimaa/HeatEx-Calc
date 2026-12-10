@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>U-Value Calc — Kalkulator Heat Exchanger</title>
+<meta name="description" content="Kalkulator nilai U (koefisien perpindahan panas menyeluruh) heat exchanger counter-flow & parallel-flow dengan metode LMTD.">
+<meta name="theme-color" content="#161D2B">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%232F4D63'/%3E%3Cpath d='M20 32h24M32 20v24' stroke='%23D3EBE4' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=clash-grotesk@400,500,600,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+
+<!-- ============ LOADING SCREEN ============ -->
+<div id="loader" aria-hidden="true">
+  <div class="ld-stack">
+    <div class="ld-grid" id="ldGrid">
+      <span class="t1"><b>+</b></span>
+      <span class="t2"><b>−</b></span>
+      <span class="t3"><b>×</b></span>
+      <span class="t4"><b>:</b></span>
+    </div>
+    <div class="ld-word">U-VALUE <em>CALC</em></div>
+    <div class="ld-bar"><i id="ldBar"></i></div>
+    <div class="ld-meta"><span id="ldText">MENYIAPKAN FLUIDA</span> · <span id="ldPct">0</span>%</div>
+  </div>
+</div>
+
+<div class="app" id="app">
+
+  <!-- ============ SIDEBAR / BOTTOM NAV ============ -->
+  <aside class="side">
+    <div class="brand-dot" title="U-Value Calc">
+      <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+    </div>
+    <nav class="nav" aria-label="Navigasi utama">
+      <button class="nav-btn active" data-view="calc">
+        <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 7h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/></svg>
+        <span>Kalkulator</span>
+      </button>
+      <button class="nav-btn" data-view="steps">
+        <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>
+        <span>Langkah</span>
+      </button>
+      <button class="nav-btn" data-view="algo">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2h5.5"/></svg>
+        <span>Algoritma</span>
+      </button>
+    </nav>
+    <div class="side-foot"><span>PERPINDAHAN PANAS · TUBES</span></div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+    <header class="top reveal">
+      <div class="logo">
+        <h1>U-VALUE <span>CALC</span></h1>
+        <p class="tagline">Heat · Exchanger · LMTD · Calculator</p>
+      </div>
+      <div class="top-right">
+        <div class="chip-card team-chip">
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8.3 5 2.6 5 5.8"/></svg>
+          <ol class="tm" id="teamList" aria-label="Anggota kelompok"></ol>
+        </div>
+        <div class="chip-card clock"><div id="clkDate">—</div><div id="clkTime">—</div></div>
+      </div>
+    </header>
+
+    <!-- ======== VIEW: KALKULATOR ======== -->
+    <section class="view active calc" id="view-calc">
+
+      <!-- Stage: schematic + temperature profile -->
+      <div class="stage card reveal">
+        <div class="stage-head">
+          <div>
+            <p class="label">Skema aliran</p>
+            <h2 class="stage-title" id="stageTitle">COUNTER-FLOW</h2>
+          </div>
+          <div class="legend">
+            <span class="pill hot"><i></i>Fluida panas</span>
+            <span class="pill cold"><i></i>Fluida dingin</span>
+          </div>
+        </div>
+
+        <div class="stage-body">
+        <div class="sv-a">
+        <svg class="schematic" id="schem" viewBox="0 0 640 300" role="img" aria-label="Skema double-pipe heat exchanger">
+          <defs>
+            <marker id="arH" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#D3EBE4"/></marker>
+            <marker id="arS" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2F4D63"/></marker>
+            <marker id="arC" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5E97A8"/></marker>
+            <marker id="arI" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2F4D63"/></marker>
+          </defs>
+          <!-- shell (fluida dingin): badan + nozzle kiri-bawah + nozzle kanan-atas -->
+          <path d="M150 110 H460 V50 H490 V190 H180 V250 H150 Z" fill="#D3EBE4" stroke="#5E97A8" stroke-width="2" stroke-linejoin="round"/>
+          <ellipse cx="165" cy="250" rx="15" ry="4" fill="#D3EBE4" stroke="#5E97A8" stroke-width="2"/>
+          <ellipse cx="475" cy="50" rx="15" ry="4" fill="#D3EBE4" stroke="#5E97A8" stroke-width="2"/>
+          <!-- tube (fluida panas) -->
+          <rect x="40" y="140" width="560" height="20" rx="4" fill="#2F4D63"/>
+          <ellipse cx="40" cy="150" rx="5" ry="10" fill="#2F4D63" stroke="#D3EBE4" stroke-width="1.5"/>
+          <ellipse cx="600" cy="150" rx="5" ry="10" fill="#2F4D63" stroke="#D3EBE4" stroke-width="1.5"/>
+          <line class="flow hotflow" x1="56" y1="150" x2="584" y2="150" stroke="#D3EBE4" stroke-width="2.5" stroke-dasharray="14 12"/>
+          <!-- panah masuk/keluar fluida panas -->
+          <line x1="2" y1="150" x2="28" y2="150" stroke="#2F4D63" stroke-width="3" marker-end="url(#arS)"/>
+          <line x1="610" y1="150" x2="634" y2="150" stroke="#2F4D63" stroke-width="3" marker-end="url(#arS)"/>
+          <!-- aliran fluida dingin di shell -->
+          <line class="flow coldflow" id="cf1" x1="200" y1="124" x2="440" y2="124" stroke="#2F4D63" stroke-width="2.5" stroke-dasharray="10 10"/>
+          <line class="flow coldflow" id="cf2" x1="200" y1="176" x2="440" y2="176" stroke="#2F4D63" stroke-width="2.5" stroke-dasharray="10 10"/>
+          <!-- panah nozzle -->
+          <line id="nzL" x1="165" y1="292" x2="165" y2="262" stroke="#5E97A8" stroke-width="3"/>
+          <line id="nzR" x1="475" y1="40" x2="475" y2="10" stroke="#5E97A8" stroke-width="3"/>
+          <!-- label -->
+          <g class="slbl">
+            <text x="4" y="102" class="k">Hot in</text>
+            <text x="4" y="127" class="v" id="sThIn">—</text>
+            <text x="636" y="102" text-anchor="end" class="k">Hot out</text>
+            <text x="636" y="127" text-anchor="end" class="v" id="sThOut">—</text>
+            <text x="192" y="268" class="k" id="sLk">Cold in</text>
+            <text x="192" y="292" class="v" id="sLv">—</text>
+            <text x="448" y="22" text-anchor="end" class="k" id="sRk">Cold out</text>
+            <text x="448" y="45" text-anchor="end" class="v" id="sRv">—</text>
+            <text x="636" y="286" text-anchor="end" class="cap" id="sArea">A = —</text>
+          </g>
+        </svg>
+        </div>
+        <div class="sv-b">
+        <div class="profile-head">
+          <p class="label">Profil temperatur sepanjang penukar</p>
+          <p class="label faint">x = 0 → ujung masuk fluida panas</p>
+        </div>
+        <svg class="profile" id="chart" viewBox="0 0 640 250" role="img" aria-label="Grafik profil temperatur"></svg>
+        </div>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div class="results reveal">
+        <div class="res">
+          <p class="label">Laju perpindahan panas</p>
+          <div class="big"><span id="rQ">—</span><small>W</small></div>
+          <p class="sub" id="rQk"></p>
+        </div>
+        <div class="res">
+          <p class="label">LMTD</p>
+          <div class="big"><span id="rL">—</span><small>°C</small></div>
+          <p class="sub" id="rLk"></p>
+        </div>
+        <div class="res loud">
+          <p class="label">Nilai U</p>
+          <div class="big"><span id="rU">—</span><small>W/m²·K</small></div>
+          <p class="sub"><span class="tx" data-tex="U = \dfrac{Q}{A\,\Delta T_{lm}}"></span></p>
+        </div>
+        <div class="alert" id="alert" hidden></div>
+        <div class="details card" id="details"></div>
+      </div>
+
+      <!-- Input panel -->
+      <form class="panel card reveal" id="form" autocomplete="off" novalidate>
+        <div class="panel-head">
+          <p class="label">Input</p>
+          <div class="panel-actions">
+            <button type="button" class="ghost" id="btnClear">Kosongkan</button>
+            <button type="button" class="ghost" id="btnReset">Contoh</button>
+          </div>
+        </div>
+
+        <div class="seg" role="radiogroup" aria-label="Tipe heat exchanger">
+          <button type="button" class="seg-btn active" data-mode="counter" role="radio" aria-checked="true">Counter-flow</button>
+          <button type="button" class="seg-btn" data-mode="parallel" role="radio" aria-checked="false">Parallel-flow</button>
+          <i class="seg-ind"></i>
+        </div>
+
+        <fieldset class="grp">
+          <legend><span class="dot hot"></span>Fluida panas</legend>
+          <label class="fld"><span>Massa jenis ρ<sub>h</sub></span><div class="in"><input type="number" step="any" id="rhoH" inputmode="decimal"><em>kg/m³</em></div></label>
+          <label class="fld"><span>Kalor jenis c<sub>p,h</sub></span><div class="in"><input type="number" step="any" id="cpH" inputmode="decimal"><em>kJ/kg·K</em></div></label>
+          <label class="fld"><span>Laju alir V̇<sub>h</sub></span><div class="in"><input type="number" step="any" id="vH" inputmode="decimal"><em>L/min</em></div></label>
+          <label class="fld"><span>Temp. masuk T<sub>h,in</sub></span><div class="in"><input type="number" step="any" id="thIn" inputmode="decimal"><em>°C</em></div></label>
+        </fieldset>
+
+        <fieldset class="grp">
+          <legend><span class="dot cold"></span>Fluida dingin</legend>
+          <label class="fld"><span>Massa jenis ρ<sub>c</sub></span><div class="in"><input type="number" step="any" id="rhoC" inputmode="decimal"><em>kg/m³</em></div></label>
+          <label class="fld"><span>Kalor jenis c<sub>p,c</sub></span><div class="in"><input type="number" step="any" id="cpC" inputmode="decimal"><em>kJ/kg·K</em></div></label>
+          <label class="fld"><span>Laju alir V̇<sub>c</sub></span><div class="in"><input type="number" step="any" id="vC" inputmode="decimal"><em>L/min</em></div></label>
+          <label class="fld"><span>Temp. masuk T<sub>c,in</sub></span><div class="in"><input type="number" step="any" id="tcIn" inputmode="decimal"><em>°C</em></div></label>
+          <label class="fld"><span>Temp. keluar T<sub>c,out</sub></span><div class="in"><input type="number" step="any" id="tcOut" inputmode="decimal"><em>°C</em></div></label>
+        </fieldset>
+
+        <fieldset class="grp">
+          <legend><span class="dot geo"></span>Penukar kalor</legend>
+          <label class="fld"><span>Luas kontak efektif A</span><div class="in"><input type="number" step="any" id="area" inputmode="decimal"><em>m²</em></div></label>
+        </fieldset>
+        <p class="note">Asumsi: steady state, tanpa kehilangan kalor ke lingkungan, sifat fluida konstan. Q<sub>panas</sub> = Q<sub>dingin</sub>.</p>
+      </form>
+
+      <!-- Presets carousel -->
+      <div class="presets reveal">
+        <div class="presets-head">
+          <p class="label">Contoh kasus</p>
+          <div class="arrows">
+            <button type="button" class="circ" id="pvPrev" aria-label="Sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <button type="button" class="circ" id="pvNext" aria-label="Berikutnya"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          </div>
+        </div>
+        <div class="track" id="track"></div>
+      </div>
+    </section>
+
+    <!-- ======== VIEW: LANGKAH ======== -->
+    <section class="view editorial" id="view-steps">
+      <p class="label">Verifikasi perhitungan manual</p>
+      <h2 class="display">LANGKAH<br><span class="echo">DEMI LANGKAH</span></h2>
+      <p class="lead">Semua angka di bawah diambil langsung dari input kalkulator. Ikuti tiap langkah dengan kalkulator tangan untuk mencocokkan hasilnya.</p>
+      <ol class="steps" id="steps"></ol>
+    </section>
+
+    <!-- ======== VIEW: ALGORITMA ======== -->
+    <section class="view editorial" id="view-algo">
+      <p class="label">Cara kerja kalkulator</p>
+      <h2 class="display">ALGORITMA<br><span class="echo">METODE LMTD</span></h2>
+      <p class="lead">Kalkulator memakai neraca energi untuk mendapatkan Q dan T<sub>h,out</sub>, lalu LMTD untuk menghitung nilai U. Semua dihitung ulang setiap kali input berubah.</p>
+
+      <ol class="algo">
+        <li><b>Baca input</b><p>Tipe aliran, ρ dan c<sub>p</sub> kedua fluida, V̇ (L/min), T<sub>c,in</sub>, T<sub>c,out</sub>, T<sub>h,in</sub>, A.</p></li>
+        <li><b>Validasi</b>
+          <div class="tx d" data-tex="\rho,\ c_p,\ \dot V,\ A > 0 \qquad \Tco > \Tci \qquad \Thi > \Tci"></div></li>
+        <li><b>Konversi satuan</b>
+          <div class="tx d" data-tex="\dot V\,[\mathrm{m^3/s}] = \frac{\dot V\,[\mathrm{L/min}]}{60\,000} \qquad c_p\,[\mathrm{J/kg\cdot K}] = c_p\,[\mathrm{kJ/kg\cdot K}] \times 1000"></div></li>
+        <li><b>Laju massa &amp; kapasitas kalor</b>
+          <div class="tx d" data-tex="\dot m = \rho\,\dot V \qquad C = \dot m\,c_p"></div></li>
+        <li><b>Laju perpindahan panas</b>
+          <div class="tx d" data-tex="Q = \dot m_c\,c_{p,c}\,(\Tco - \Tci) = C_c\,(\Tco - \Tci)"></div></li>
+        <li><b>Temperatur keluar fluida panas</b>
+          <div class="tx d" data-tex="Q = C_h(\Thi - \Tho) \;\Rightarrow\; \Tho = \Thi - \frac{Q}{C_h}"></div></li>
+        <li><b>Beda temperatur ujung</b>
+          <table class="tbl">
+            <tr><th></th><th>Counter-flow</th><th>Parallel-flow</th></tr>
+            <tr><td><span class="tx" data-tex="\Delta T_1"></span></td><td><span class="tx" data-tex="\Thi - \Tco"></span></td><td><span class="tx" data-tex="\Thi - \Tci"></span></td></tr>
+            <tr><td><span class="tx" data-tex="\Delta T_2"></span></td><td><span class="tx" data-tex="\Tho - \Tci"></span></td><td><span class="tx" data-tex="\Tho - \Tco"></span></td></tr>
+          </table>
+          <p>Jika ΔT₁ ≤ 0 atau ΔT₂ ≤ 0, kondisi tidak mungkin secara fisik (terjadi temperature cross), jadi perhitungan dihentikan.</p>
+        </li>
+        <li><b>LMTD</b>
+          <div class="tx d" data-tex="\Delta T_{lm} = \frac{\Delta T_1 - \Delta T_2}{\ln\left(\dfrac{\Delta T_1}{\Delta T_2}\right)} \qquad \left(\Delta T_1 = \Delta T_2 \Rightarrow \Delta T_{lm} = \Delta T_1\right)"></div></li>
+        <li><b>Nilai U</b>
+          <div class="tx d" data-tex="Q = U A\,\Delta T_{lm} \;\Rightarrow\; U = \frac{Q}{A\,\Delta T_{lm}} \quad [\mathrm{W/m^2\cdot K}]"></div></li>
+        <li><b>Output tambahan</b>
+          <div class="tx d" data-tex="C_{min} = \min(C_h, C_c) \qquad Q_{max} = C_{min}(\Thi - \Tci)"></div>
+          <div class="tx d" data-tex="\varepsilon = \frac{Q}{Q_{max}} \qquad \mathrm{NTU} = \frac{UA}{C_{min}}"></div></li>
+      </ol>
+    </section>
+
+    <footer class="foot reveal">
+      <span>Perpindahan Panas · Tugas Besar</span>
+      <span>U-Value Calc · Metode LMTD</span>
+    </footer>
+  </main>
+</div>
+
+<script src="app.js?v=4"></script>
+</body>
+</html>
